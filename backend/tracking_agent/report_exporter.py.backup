@@ -1,0 +1,331 @@
+"""
+Report Export Utility with Google Cloud Storage Support
+Generates PDF, JSON, and Email HTML formats from project reports
+"""
+
+import json
+import os
+from datetime import datetime
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+
+# Try to import GCP client (optional - won't fail if not available)
+try:
+    from gcp_client import get_gcp_client
+    GCP_AVAILABLE = True
+except ImportError:
+    GCP_AVAILABLE = False
+    print("⚠️ GCP client not available - using local export only")
+
+
+class ReportExporter:
+    """Export project reports to multiple formats with optional GCS upload"""
+    
+    def __init__(self, output_dir="reports", upload_to_gcs=False):
+        """
+        Args:
+            output_dir: Local directory for report files
+            upload_to_gcs: Whether to upload to Google Cloud Storage
+        """
+        self.output_dir = output_dir
+        self.upload_to_gcs = upload_to_gcs and GCP_AVAILABLE
+        
+        # Create local output directory
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+        
+        # Initialize GCP client if enabled
+        if self.upload_to_gcs:
+            try:
+                self.gcp = get_gcp_client()
+                print("✅ GCS upload enabled")
+            except Exception as e:
+                print(f"⚠️ Failed to initialize GCP: {e}")
+                self.upload_to_gcs = False
+                self.gcp = None
+        else:
+            self.gcp = None
+    
+    def export_to_pdf(self, report_data: dict, filename: str = None, upload_gcs: bool = None) -> str:
+        """Export report to PDF format"""
+        if upload_gcs is None:
+            upload_gcs = self.upload_to_gcs
+        
+        if not filename:
+            project_name = report_data.get("project", {}).get("name", "Project").replace(" ", "_")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"{project_name}_report_{timestamp}.pdf"
+        
+        filepath = os.path.join(self.output_dir, filename)
+        
+        # Create PDF
+        doc = SimpleDocTemplate(filepath, pagesize=letter,
+                              rightMargin=0.5*inch, leftMargin=0.5*inch,
+                              topMargin=0.75*inch, bottomMargin=0.75*inch)
+        
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Title
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=24,
+            textColor=colors.HexColor('#1f4788'),
+            spaceAfter=12,
+            alignment=TA_CENTER
+        )
+        
+        project = report_data.get("project", {})
+        title = Paragraph(f"{project.get('name')} - Project Report", title_style)
+        elements.append(title)
+        
+        # Timestamp & Owner
+        meta_style = ParagraphStyle('Meta', parent=styles['Normal'], fontSize=10, textColor=colors.grey)
+        timestamp_str = report_data.get("timestamp", datetime.now().isoformat())
+        owner = project.get("owner", "N/A")
+        elements.append(Paragraph(f"Owner: {owner} | Generated: {timestamp_str}", meta_style))
+        elements.append(Spacer(1, 0.3*inch))
+        
+        # Risk Assessment Section
+        elements.append(Paragraph("📊 Risk Assessment", styles['Heading2']))
+        risk = report_data.get("riskAssessment", {})
+        rag_status = risk.get("ragStatus", "N/A")
+        rag_color = {
+            "RED": colors.HexColor('#d32f2f'),
+            "AMBER": colors.HexColor('#f57c00'),
+            "GREEN": colors.HexColor('#388e3c')
+        }.get(rag_status, colors.grey)
+        
+        risk_style = ParagraphStyle('Risk', parent=styles['Normal'], 
+                                   fontSize=12, textColor=rag_color, spaceAfter=6)
+        elements.append(Paragraph(f"RAG Status: <b>{rag_status}</b>", risk_style))
+        elements.append(Paragraph(f"Risk Score: {risk.get('riskScore', 'N/A')}/100", styles['Normal']))
+        elements.append(Paragraph(f"Estimated Delay: {risk.get('estimatedDelayDays', 0)} days", styles['Normal']))
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # Key Risks
+        if risk.get('keyRisks'):
+            elements.append(Paragraph("Key Risks:", styles['Heading3']))
+            for risk_item in risk.get('keyRisks', []):
+                elements.append(Paragraph(f"• {risk_item}", styles['Normal']))
+            elements.append(Spacer(1, 0.2*inch))
+        
+        # Health Metrics
+        elements.append(Paragraph("📈 Health Metrics", styles['Heading2']))
+        health = report_data.get("healthMetrics", {})
+        metrics_data = [
+            ["Total Tasks", str(health.get("totalTasks", "N/A"))],
+            ["Completed", str(health.get("completed", "N/A"))],
+            ["Blocked", str(health.get("blocked", "N/A"))],
+            ["Overdue", str(health.get("overdue", "N/A"))],
+            ["Completion Rate", f"{health.get('completionRate', 0):.1f}%"]
+        ]
+        
+        metrics_table = Table(metrics_data, colWidths=[3*inch, 1.5*inch])
+        metrics_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#e8f5e9')),
+            ('BACKGROUND', (1, 0), (1, -1), colors.HexColor('#f0f0f0')),
+            ('TEXTCOLOR', (0, 0), (-1, -1), colors.black),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 12),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey)
+        ]))
+        elements.append(metrics_table)
+        elements.append(Spacer(1, 0.3*inch))
+        
+        # Budget Section
+        budget = report_data.get("budget", {})
+        if budget:
+            elements.append(Paragraph("💰 Budget", styles['Heading2']))
+            budget_data = [
+                ["Allocated", f"${budget.get('allocated', 0):,.0f}"],
+                ["Spent", f"${budget.get('spent', 0):,.0f}"],
+                ["Remaining", f"${budget.get('remaining', 0):,.0f}"],
+                ["Utilization", f"{budget.get('utilizationPercentage', 0):.1f}%"]
+            ]
+            budget_table = Table(budget_data, colWidths=[3*inch, 1.5*inch])
+            budget_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#fce4ec')),
+                ('BACKGROUND', (1, 0), (1, -1), colors.HexColor('#f0f0f0')),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('GRID', (0, 0), (-1, -1), 1, colors.grey)
+            ]))
+            elements.append(budget_table)
+            elements.append(Spacer(1, 0.3*inch))
+        
+        # Action Items
+        actions = report_data.get("actionItems", [])
+        if actions:
+            elements.append(PageBreak())
+            elements.append(Paragraph("✅ Action Items", styles['Heading2']))
+            for item in actions[:10]:
+                priority = item.get("priority", "P3")
+                action = item.get("action", "")
+                owner = item.get("owner", "N/A")
+                elements.append(Paragraph(f"<b>[{priority}]</b> {action} (Owner: {owner})", styles['Normal']))
+                elements.append(Spacer(1, 0.1*inch))
+        
+        # Build PDF
+        doc.build(elements)
+        print(f"✅ PDF exported to: {filepath}")
+        
+        # Upload to GCS if enabled
+        if upload_gcs and self.gcp:
+            gcs_path = f"reports/pdf/{filename}"
+            self.gcp.upload_to_gcs(filepath, gcs_path)
+        
+        return filepath
+    
+    def export_to_email_html(self, report_data: dict) -> str:
+        """Export report as HTML for email"""
+        project = report_data.get("project", {})
+        risk = report_data.get("riskAssessment", {})
+        health = report_data.get("healthMetrics", {})
+        budget = report_data.get("budget", {})
+        actions = report_data.get("actionItems", [])
+        
+        rag_status = risk.get("ragStatus", "UNKNOWN")
+        rag_emoji = {"RED": "🔴", "AMBER": "🟡", "GREEN": "✅"}.get(rag_status, "❓")
+        
+        html = f"""
+        <html>
+        <head>
+            <style>
+                body {{ font-family: Arial, sans-serif; color: #333; }}
+                .header {{ background-color: #1f4788; color: white; padding: 20px; text-align: center; }}
+                .section {{ margin: 20px 0; padding: 15px; background-color: #f9f9f9; border-left: 4px solid #1f4788; }}
+                .rag-red {{ color: #d32f2f; font-weight: bold; }}
+                .rag-amber {{ color: #f57c00; font-weight: bold; }}
+                .rag-green {{ color: #388e3c; font-weight: bold; }}
+                .metric {{ display: inline-block; margin: 10px 20px 10px 0; }}
+                .action-item {{ margin: 10px 0; padding: 10px; background-color: #f0f0f0; }}
+                .priority {{ font-weight: bold; padding: 2px 6px; border-radius: 3px; }}
+                .p1 {{ background-color: #ffcdd2; }}
+                .p2 {{ background-color: #ffe0b2; }}
+                .p3 {{ background-color: #e8f5e9; }}
+                table {{ width: 100%; border-collapse: collapse; }}
+                th, td {{ padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }}
+                th {{ background-color: #e8f5e9; }}
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>{project.get('name')}</h1>
+                <p>Project Report - {report_data.get('timestamp', datetime.now().isoformat())}</p>
+            </div>
+            
+            <div class="section">
+                <h2>📊 Risk Assessment</h2>
+                <p><span class="rag-{rag_status.lower()}">{rag_emoji} {rag_status}</span></p>
+                <p>Risk Score: {risk.get('riskScore', 'N/A')}/100</p>
+                <p>Estimated Delay: {risk.get('estimatedDelayDays', 0)} days</p>
+                <p><b>Key Risks:</b></p>
+                <ul>
+        """
+        
+        for risk_item in risk.get('keyRisks', []):
+            html += f"<li>{risk_item}</li>"
+        
+        html += f"""
+                </ul>
+            </div>
+            
+            <div class="section">
+                <h2>📈 Health Metrics</h2>
+                <div class="metric">Total Tasks: <b>{health.get('totalTasks', 'N/A')}</b></div>
+                <div class="metric">Completed: <b>{health.get('completed', 'N/A')}</b></div>
+                <div class="metric">Blocked: <b>{health.get('blocked', 'N/A')}</b></div>
+                <div class="metric">Overdue: <b>{health.get('overdue', 'N/A')}</b></div>
+                <div class="metric">Completion: <b>{health.get('completionRate', 0):.1f}%</b></div>
+            </div>
+            
+            <div class="section">
+                <h2>💰 Budget</h2>
+                <table>
+                    <tr>
+                        <th>Category</th>
+                        <th>Amount</th>
+                    </tr>
+                    <tr>
+                        <td>Allocated</td>
+                        <td>${budget.get('allocated', 0):,.0f}</td>
+                    </tr>
+                    <tr>
+                        <td>Spent</td>
+                        <td>${budget.get('spent', 0):,.0f}</td>
+                    </tr>
+                    <tr>
+                        <td>Remaining</td>
+                        <td>${budget.get('remaining', 0):,.0f}</td>
+                    </tr>
+                    <tr>
+                        <td>Utilization</td>
+                        <td>{budget.get('utilizationPercentage', 0):.1f}%</td>
+                    </tr>
+                </table>
+            </div>
+            
+            <div class="section">
+                <h2>✅ Action Items</h2>
+        """
+        
+        for item in actions[:10]:
+            priority = item.get("priority", "P3")
+            action = item.get("action", "")
+            owner = item.get("owner", "N/A")
+            priority_class = priority.lower().replace("p", "p")
+            html += f'<div class="action-item"><span class="priority {priority_class}">{priority}</span> {action} <br><small>Owner: {owner}</small></div>'
+        
+        html += """
+            </div>
+        </body>
+        </html>
+        """
+        
+        return html
+    
+    def export_to_json(self, report_data: dict, filename: str = None, upload_gcs: bool = None) -> str:
+        """Export report as JSON with optional GCS upload"""
+        if upload_gcs is None:
+            upload_gcs = self.upload_to_gcs
+        
+        if not filename:
+            project_name = report_data.get("project", {}).get("name", "Project").replace(" ", "_")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"{project_name}_report_{timestamp}.json"
+        
+        filepath = os.path.join(self.output_dir, filename)
+        
+        with open(filepath, 'w') as f:
+            json.dump(report_data, f, indent=2)
+        
+        print(f"✅ JSON exported to: {filepath}")
+        
+        # Upload to GCS if enabled
+        if upload_gcs and self.gcp:
+            gcs_path = f"reports/json/{filename}"
+            self.gcp.upload_to_gcs(filepath, gcs_path)
+        
+        return filepath
+
+
+if __name__ == "__main__":
+    from agent import get_agent
+    
+    agent = get_agent()
+    report = agent.generate_project_report("proj_001")
+    
+    # Test local export
+    exporter = ReportExporter()
+    exporter.export_to_pdf(report)
+    exporter.export_to_json(report)
+    
+    html = exporter.export_to_email_html(report)
+    print(f"✅ HTML generated: {len(html)} chars")

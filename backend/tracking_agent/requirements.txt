@@ -1,0 +1,24 @@
+# Core Dependencies
+google-generativeai>=0.3.0
+python-dotenv>=1.0.0
+
+# Google Cloud Platform
+google-cloud-storage>=2.10.0
+google-cloud-firestore>=2.13.0
+
+# Report Generation
+reportlab>=4.0.0
+PyPDF2>=3.0.0
+
+# Email & File Handling
+python-multipart>=0.0.6
+
+# API & Web (optional for future extensions)
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.5.0
+requests>=2.31.0
+
+# Testing
+pytest>=7.4.4
+

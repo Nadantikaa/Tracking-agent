@@ -1,0 +1,126 @@
+{
+  "timestamp": "2026-02-09T22:04:06.713107",
+  "project": {
+    "id": "proj_001",
+    "name": "Mobile App Redesign",
+    "owner": "Alice Johnson",
+    "status": "In Progress",
+    "startDate": "2026-01-15",
+    "endDate": "2026-03-31",
+    "daysRemaining": 51
+  },
+  "riskAssessment": {
+    "ragStatus": "RED",
+    "riskScore": 85,
+    "estimatedDelayDays": 19,
+    "keyRisks": [
+      "1 blocked task(s)",
+      "2 overdue task(s)",
+      "2 critical dependency chain(s) at risk",
+      "1 team member(s) over 90% allocated"
+    ]
+  },
+  "healthMetrics": {
+    "totalTasks": 4,
+    "completed": 1,
+    "blocked": 1,
+    "overdue": 2,
+    "completionRate": 25.0
+  },
+  "actionItems": [
+    {
+      "priority": "P1",
+      "action": "Unblock 'API Development' - assigned to David Lee",
+      "dueDate": "2026-02-15",
+      "owner": "David Lee"
+    },
+    {
+      "priority": "P2",
+      "action": "Review and expedite 'Database Schema' (3 days overdue)",
+      "dueDate": "ASAP",
+      "owner": "Carol Davis"
+    },
+    {
+      "priority": "P2",
+      "action": "Review and expedite 'API Development' (5 days overdue)",
+      "dueDate": "ASAP",
+      "owner": "David Lee"
+    },
+    {
+      "priority": "P3",
+      "action": "Prepare 'Frontend Implementation' dependencies - starting 2026-03-01",
+      "dueDate": "2026-03-01",
+      "owner": "Eve Martinez"
+    }
+  ],
+  "timeline": {
+    "projectStart": "2026-01-15",
+    "projectEnd": "2026-03-31",
+    "tasks": [
+      {
+        "name": "UI Mockups",
+        "status": "Completed",
+        "progress": 100,
+        "dueDate": "2026-02-01",
+        "assignee": "Bob Smith"
+      },
+      {
+        "name": "Database Schema",
+        "status": "In Progress",
+        "progress": 65,
+        "dueDate": "2026-02-10",
+        "assignee": "Carol Davis"
+      },
+      {
+        "name": "API Development",
+        "status": "Blocked",
+        "progress": 40,
+        "dueDate": "2026-02-15",
+        "assignee": "David Lee"
+      },
+      {
+        "name": "Frontend Implementation",
+        "status": "Not Started",
+        "progress": 0,
+        "dueDate": "2026-03-01",
+        "assignee": "Eve Martinez"
+      }
+    ]
+  },
+  "resourceAllocation": {
+    "team_members": [
+      {
+        "name": "Alice Johnson",
+        "role": "PM",
+        "allocation": 50
+      },
+      {
+        "name": "Bob Smith",
+        "role": "Designer",
+        "allocation": 100
+      },
+      {
+        "name": "Carol Davis",
+        "role": "Backend Eng",
+        "allocation": 80
+      },
+      {
+        "name": "David Lee",
+        "role": "Backend Eng",
+        "allocation": 75
+      },
+      {
+        "name": "Eve Martinez",
+        "role": "Frontend Eng",
+        "allocation": 90
+      }
+    ],
+    "averageAllocation": 79.0
+  },
+  "budget": {
+    "allocated": 50000,
+    "spent": 32000,
+    "remaining": 18000,
+    "utilizationPercentage": 64.0
+  }
+}
